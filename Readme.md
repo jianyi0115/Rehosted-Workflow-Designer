@@ -6,10 +6,25 @@ The solution contains:
 
 ## WPF Desktop Application ##
 * Workflow Designer - Rehosting in a WPF Aplication 
-* ToolboxControl - Loading Workflow Activities from Assemblies
+* ToolboxControl - Loads activities and assemblies from `App.config`
 * Workflow Execution - retrieve real-time Execution Log (TrackData) and Execution Output(s)
 * Workflow Management - New / Open / Save / Run / Stop
 * C# workflow expressions only. Start typing a name to see matching suggestions, use `Ctrl+Space` to request completion, or type `.` for member completion. Use `Enter` or `Tab` to accept a suggestion and `Esc` to dismiss it.
+
+## Activity Toolbox ##
+
+Edit `workflowToolbox` in [App.config](RehostedDesigner/App.config), or in `Rehosted WF Designer.exe.config` for an installed build. Restart the designer to apply changes.
+
+```xml
+<workflowToolbox>
+  <category name="Example">
+    <activity type="System.Activities.Statements.WriteLine, System.Activities" />
+    <assembly name="MeetupActivityLibrary" />
+  </category>
+</workflowToolbox>
+```
+
+Use the full type name plus assembly name for `activity`, or an assembly name for `assembly` to discover its public, concrete toolbox items. Custom assemblies and dependencies must be available to the application, typically next to the executable. Categories follow configuration order; duplicate types are shown once per category. The default groups are common activities, system activities, and test activities from `MeetupActivityLibrary`.
 
 ## Activity Library - Custom Activities ##
 * ShowMessageBox - displays in a MessageBox the Value of the InputData argument

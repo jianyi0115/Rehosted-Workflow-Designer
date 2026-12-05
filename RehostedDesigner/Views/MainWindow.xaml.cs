@@ -9,8 +9,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Controls.Ribbon;
 using System.Windows.Media;
 using System.Activities;
-using System.Activities.Presentation.Toolbox;
-using System.Reflection;
 using System.IO;
 using System.Activities.XamlIntegration;
 using Microsoft.Win32;
@@ -27,7 +25,6 @@ namespace RehostedWorkflowDesigner.Views
     public partial class MainWindow : INotifyPropertyChanged
     {
         private WorkflowApplication _wfApp;
-        private ToolboxControl _wfToolbox;
         private CustomTrackingParticipant _executionLog;
 
         private string _currentWorkflowFile = string.Empty;
@@ -44,7 +41,6 @@ namespace RehostedWorkflowDesigner.Views
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _timer.Tick += (sender, args) => NotifyPropertyChanged(nameof(ExecutionLog));
 
-            //load all available workflow activities from loaded assemblies 
             InitializeActivitiesToolbox();
 
             AttachDesigner();
@@ -123,104 +119,19 @@ namespace RehostedWorkflowDesigner.Views
             ((TextBox)sender).ScrollToEnd();
         }
 
-        /// <summary>
-        /// Retrieves all Workflow Activities from the loaded assemblies and inserts them into a ToolboxControl 
-        /// </summary>
         private void InitializeActivitiesToolbox()
         {
+            var warnings = new List<string>();
             try
             {
-                _wfToolbox = new ToolboxControl();
-
-                //load dependency
-                AppDomain.CurrentDomain.Load("Twilio.Api");
-                // load Custom Activity Libraries into current domain
-                //AppDomain.CurrentDomain.Load("MeetupActivityLibrary");
-                // load System Activity Libraries into current domain; uncomment more if libraries below available on your system
-                AppDomain.CurrentDomain.Load("System.Activities");
-                AppDomain.CurrentDomain.Load("System.ServiceModel.Activities");
-                AppDomain.CurrentDomain.Load("System.Activities.Core.Presentation");
-                //AppDomain.CurrentDomain.Load("Microsoft.Workflow.Management");
-                //AppDomain.CurrentDomain.Load("Microsoft.Activities.Extensions");
-                //AppDomain.CurrentDomain.Load("Microsoft.Activities");
-                //AppDomain.CurrentDomain.Load("Microsoft.Activities.Hosting");
-                //AppDomain.CurrentDomain.Load("Microsoft.PowerShell.Utility.Activities");
-                //AppDomain.CurrentDomain.Load("Microsoft.PowerShell.Security.Activities");
-                //AppDomain.CurrentDomain.Load("Microsoft.PowerShell.Management.Activities");
-                //AppDomain.CurrentDomain.Load("Microsoft.PowerShell.Diagnostics.Activities");
-                //AppDomain.CurrentDomain.Load("Microsoft.Powershell.Core.Activities");
-                //AppDomain.CurrentDomain.Load("Microsoft.PowerShell.Activities");
-
-                // get all loaded assemblies
-                IEnumerable<Assembly> appAssemblies = AppDomain.CurrentDomain.GetAssemblies().OrderBy(a => a.GetName().Name);
-
-                // check if assemblies contain activities
-                var common = new ToolboxCategory("常用");
-                foreach (var type in new[] { typeof(System.Activities.Statements.Sequence), typeof(System.Activities.Statements.Assign),
-                    typeof(System.Activities.Statements.If), typeof(System.Activities.Statements.While), typeof(System.Activities.Statements.WriteLine) })
-                    common.Add(new ToolboxItemWrapper(type));
-                _wfToolbox.Categories.Add(common);
-
-                foreach (Assembly activityLibrary in appAssemblies)
-                {
-                    var wfToolboxCategory = new ToolboxCategory(activityLibrary.GetName().Name);
-                    var actvities = from
-                                        activityType in activityLibrary.GetExportedTypes()
-                                    where
-                                        (activityType.IsSubclassOf(typeof(Activity))
-                                        || activityType.IsSubclassOf(typeof(NativeActivity))
-                                        || activityType.IsSubclassOf(typeof(DynamicActivity))
-                                        || activityType.IsSubclassOf(typeof(ActivityWithResult))
-                                        || activityType.IsSubclassOf(typeof(AsyncCodeActivity))
-                                        || activityType.IsSubclassOf(typeof(CodeActivity))
-                                        || activityType == typeof(System.Activities.Core.Presentation.Factories.ForEachWithBodyFactory<Type>)
-                                        || activityType == typeof(System.Activities.Statements.FlowNode)
-                                        || activityType == typeof(System.Activities.Statements.State)
-                                        || activityType == typeof(System.Activities.Core.Presentation.FinalState)
-                                        || activityType == typeof(System.Activities.Statements.FlowDecision)
-                                        || activityType == typeof(System.Activities.Statements.FlowNode)
-                                        || activityType == typeof(System.Activities.Statements.FlowStep)
-                                        || activityType == typeof(System.Activities.Statements.FlowSwitch<Type>)
-                                        || activityType == typeof(System.Activities.Statements.ForEach<Type>)
-                                        || activityType == typeof(System.Activities.Statements.Switch<Type>)
-                                        || activityType == typeof(System.Activities.Statements.TryCatch)
-                                        || activityType == typeof(System.Activities.Statements.While))
-                                        && activityType.IsVisible
-                                        && activityType.IsPublic
-                                        && !activityType.IsNested
-                                        && !activityType.IsAbstract
-                                        && (activityType.GetConstructor(Type.EmptyTypes) != null)
-                                        && !activityType.Name.Contains('`') //optional, for extra cleanup
-                                    orderby
-                                        activityType.Name
-                                    select
-                                        new ToolboxItemWrapper(activityType);
-
-                    actvities.ToList().ForEach(wfToolboxCategory.Add);                    
-
-                    if (wfToolboxCategory.Tools.Count > 0)
-                    {
-                        _wfToolbox.Categories.Add(wfToolboxCategory);
-                    }
-                }
-                //fixed ForEach
-                _wfToolbox.Categories.Add(
-                       new System.Activities.Presentation.Toolbox.ToolboxCategory
-                       {
-                           CategoryName = "CustomForEach",
-                           Tools = {
-                                new ToolboxItemWrapper(typeof(System.Activities.Core.Presentation.Factories.ForEachWithBodyFactory<>)),
-                                new ToolboxItemWrapper(typeof(System.Activities.Core.Presentation.Factories.ParallelForEachWithBodyFactory<>))
-                           }
-                       }
-                );
-
-                WfToolboxBorder.Child = _wfToolbox;
+                WfToolboxBorder.Child = WorkflowToolbox.Load(warnings);
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "无法加载活动", MessageBoxButton.OK, MessageBoxImage.Warning);
+                warnings.Add(ex.Message);
             }
+            if (warnings.Count > 0)
+                MessageBox.Show(this, string.Join(Environment.NewLine, warnings), "活动工具箱配置警告", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
 

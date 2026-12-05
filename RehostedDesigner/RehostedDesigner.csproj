@@ -175,6 +175,7 @@
     <Reference Include="System.Workflow.Activities">
       <Private>True</Private>
     </Reference>
+    <Reference Include="System.Configuration" />
     <Reference Include="System.Xml">
       <Private>True</Private>
     </Reference>
@@ -276,6 +277,7 @@
     <Compile Include="Helpers\CustomCommands.cs" />
     <Compile Include="Helpers\CustomTrackingParticipant.cs" />
     <Compile Include="Helpers\CustomWfDesigner.cs" />
+    <Compile Include="Helpers\WorkflowToolbox.cs" />
     <Compile Include="Views\MainWindow.xaml.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
