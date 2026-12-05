@@ -6,6 +6,15 @@
         UseLayoutRounding="True" Background="#F1F5F9"
         Icon="/Rehosted WF Designer;component/Resources/icon_app.ico">
     <Window.Resources>
+        <DrawingImage x:Key="SaveAsIcon">
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="Transparent" Geometry="M0,0 H24 V24 H0 Z" />
+                    <GeometryDrawing Brush="#24364A" Geometry="F0 M3,3 H16 L20,7 V11 H17 V8 H7 V12 H13 L10,15 H7 V19 H9 L8,21 H3 Z M7,4 H13 V7 H7 Z" />
+                    <GeometryDrawing Brush="#2875A8" Geometry="M11,17 L17,11 L20,14 L14,20 L10,21 Z M18,10 L19,9 Q20,8 21,9 L22,10 Q23,11 22,12 L21,13 Z" />
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
         <DrawingImage x:Key="ToolboxPaneIcon">
             <DrawingImage.Drawing>
                 <DrawingGroup>
@@ -68,11 +77,15 @@
         <CommandBinding Command="ApplicationCommands.New" Executed="CmdWorkflowNew" />
         <CommandBinding Command="ApplicationCommands.Open" Executed="CmdWorkflowOpen" />
         <CommandBinding Command="ApplicationCommands.Save" Executed="CmdWorkflowSave" />
+        <CommandBinding Command="ApplicationCommands.SaveAs" Executed="CmdWorkflowSaveAs" />
         <CommandBinding Command="mw:CustomCommands.CmdWfRun" Executed="CmdWorkflowRun" CanExecute="CanRunWorkflow" />
         <CommandBinding Command="mw:CustomCommands.CmdWfStop" Executed="CmdWorkflowStop" CanExecute="CanStopWorkflow" />
     </Window.CommandBindings>
+    <Window.InputBindings>
+        <KeyBinding Command="ApplicationCommands.SaveAs" Gesture="Ctrl+Shift+S" />
+    </Window.InputBindings>
 
-    <Grid>
+    <Grid SizeChanged="UpdateRuntimeHeightLimit">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -89,6 +102,7 @@
                     <RibbonApplicationMenuItem Header="新建" Command="ApplicationCommands.New" />
                     <RibbonApplicationMenuItem Header="打开" Command="ApplicationCommands.Open" />
                     <RibbonApplicationMenuItem Header="保存" Command="ApplicationCommands.Save" />
+                    <RibbonApplicationMenuItem Header="另存为" Command="ApplicationCommands.SaveAs" ImageSource="{StaticResource SaveAsIcon}" />
                 </RibbonApplicationMenu>
             </Ribbon.ApplicationMenu>
             <RibbonTab Header="工作流">
@@ -96,6 +110,8 @@
                     <RibbonButton Command="ApplicationCommands.New" Label="新建" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/new.png" />
                     <RibbonButton Command="ApplicationCommands.Open" Label="打开" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/open.png" />
                     <RibbonButton Command="ApplicationCommands.Save" Label="保存" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/save.png" />
+                    <RibbonButton Command="ApplicationCommands.SaveAs" Label="另存为" ToolTipTitle="另存为 (Ctrl+Shift+S)"
+                                  LargeImageSource="{StaticResource SaveAsIcon}" SmallImageSource="{StaticResource SaveAsIcon}" />
                 </RibbonGroup>
                 <RibbonGroup Header="运行">
                     <RibbonButton x:Name="RunButton" Command="mw:CustomCommands.CmdWfRun" Label="运行" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/run.png" />
@@ -147,19 +163,39 @@
             </DockPanel>
         </Grid>
 
-        <Expander Grid.Row="2" x:Name="RuntimePanel" Header="运行日志和输出" IsExpanded="False"
-                  Background="#F1F5F9" BorderBrush="#D5DFEB" BorderThickness="0,1,0,0" Padding="8,3">
-            <TabControl x:Name="RuntimeTabs" Height="158" Margin="8,0,8,6">
-                <TabItem x:Name="ExecutionLogTab" Header="运行日志">
-                    <TextBox x:Name="consoleExecutionLog" Style="{StaticResource ConsoleText}"
-                             Text="{Binding ExecutionLog, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
-                             TextChanged="consoleExecutionLog_TextChanged" />
-                </TabItem>
-                <TabItem x:Name="OutputTab" Header="输出">
-                    <TextBox x:Name="consoleOutput" Style="{StaticResource ConsoleText}" />
-                </TabItem>
-            </TabControl>
-        </Expander>
+        <DockPanel Grid.Row="2">
+            <DockPanel.Resources>
+                <BooleanToVisibilityConverter x:Key="ExpandedVisibility" />
+            </DockPanel.Resources>
+            <Thumb x:Name="RuntimeResizeGrip" DockPanel.Dock="Top" Height="7" Cursor="SizeNS" DragDelta="ResizeRuntimePanel"
+                   Visibility="{Binding IsExpanded, ElementName=RuntimePanel, Converter={StaticResource ExpandedVisibility}}">
+                <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="Track" Background="#DFE7F0">
+                            <Border Width="32" Height="2" CornerRadius="1" Background="#8196AE" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="#C5D6EB" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Thumb.Template>
+            </Thumb>
+            <Expander x:Name="RuntimePanel" Header="日志和输出" IsExpanded="False"
+                      Background="#F1F5F9" BorderBrush="#D5DFEB" BorderThickness="0,1,0,0" Padding="8,3">
+                <TabControl x:Name="RuntimeTabs" Height="158" MinHeight="80" Margin="8,0,8,6">
+                    <TabItem x:Name="ExecutionLogTab" Header="运行日志">
+                        <TextBox x:Name="consoleExecutionLog" Style="{StaticResource ConsoleText}"
+                                 Text="{Binding ExecutionLog, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
+                                 TextChanged="consoleExecutionLog_TextChanged" />
+                    </TabItem>
+                    <TabItem x:Name="OutputTab" Header="输出">
+                        <TextBox x:Name="consoleOutput" Style="{StaticResource ConsoleText}" />
+                    </TabItem>
+                </TabControl>
+            </Expander>
+        </DockPanel>
 
         <Border Grid.Row="3" Background="#23374D" Padding="10,0">
             <DockPanel>

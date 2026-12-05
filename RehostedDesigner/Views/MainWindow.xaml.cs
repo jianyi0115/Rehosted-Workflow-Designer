@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -26,6 +27,8 @@ namespace RehostedWorkflowDesigner.Views
     {
         private WorkflowApplication _wfApp;
         private CustomTrackingParticipant _executionLog;
+        private WorkflowOutputWriter _workflowOutput;
+        private bool _hasWorkflowOutput;
 
         private string _currentWorkflowFile = string.Empty;
         private readonly DispatcherTimer _timer;
@@ -39,7 +42,11 @@ namespace RehostedWorkflowDesigner.Views
         {
             InitializeComponent();
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _timer.Tick += (sender, args) => NotifyPropertyChanged(nameof(ExecutionLog));
+            _timer.Tick += (sender, args) =>
+            {
+                NotifyPropertyChanged(nameof(ExecutionLog));
+                FlushWorkflowOutput();
+            };
 
             InitializeActivitiesToolbox();
 
@@ -114,6 +121,16 @@ namespace RehostedWorkflowDesigner.Views
             PropertiesPane.Width = Math.Max(PropertiesPane.MinWidth, Math.Min(PropertiesPane.MaxWidth, PropertiesPane.ActualWidth - e.HorizontalChange));
         }
 
+        private void UpdateRuntimeHeightLimit(object sender, SizeChangedEventArgs e)
+        {
+            RuntimeTabs.MaxHeight = Math.Max(RuntimeTabs.MinHeight, e.NewSize.Height * 0.45);
+        }
+
+        private void ResizeRuntimePanel(object sender, DragDeltaEventArgs e)
+        {
+            RuntimeTabs.Height = Math.Max(RuntimeTabs.MinHeight, Math.Min(RuntimeTabs.MaxHeight, RuntimeTabs.ActualHeight - e.VerticalChange));
+        }
+
         private void consoleExecutionLog_TextChanged(object sender, TextChangedEventArgs e)
         {
             ((TextBox)sender).ScrollToEnd();
@@ -141,18 +158,52 @@ namespace RehostedWorkflowDesigner.Views
         private void FinishRun(string status, string output = null, Exception error = null)
         {
             _timer.Stop();
+            FlushWorkflowOutput();
+            _workflowOutput = null;
             _wfApp = null;
             _stopRequested = false;
             NotifyPropertyChanged(nameof(ExecutionLog));
-            consoleOutput.Text = error?.Message ?? output ?? string.Empty;
+            string result = error?.Message ?? output;
+            if (!string.IsNullOrEmpty(result))
+            {
+                consoleOutput.AppendText(result + Environment.NewLine);
+                consoleOutput.ScrollToEnd();
+            }
             LabelStatusBar.Text = status;
             if (error != null)
             {
                 RuntimePanel.IsExpanded = true;
                 RuntimeTabs.SelectedItem = OutputTab;
-                consoleOutput.ScrollToHome();
             }
             CommandManager.InvalidateRequerySuggested();
+        }
+
+        private void FlushWorkflowOutput()
+        {
+            if (_workflowOutput == null || _workflowOutput.Pending.IsEmpty)
+                return;
+
+            var text = new StringBuilder();
+            while (_workflowOutput.Pending.TryDequeue(out var chunk))
+                text.Append(chunk);
+            consoleOutput.AppendText(text.ToString());
+            if (!_hasWorkflowOutput)
+            {
+                _hasWorkflowOutput = true;
+                RuntimePanel.IsExpanded = true;
+                RuntimeTabs.SelectedItem = OutputTab;
+            }
+            consoleOutput.ScrollToEnd();
+        }
+
+        private sealed class WorkflowOutputWriter : TextWriter
+        {
+            internal readonly ConcurrentQueue<string> Pending = new ConcurrentQueue<string>();
+
+            public override Encoding Encoding => Encoding.UTF8;
+            public override void Write(char value) => Pending.Enqueue(value.ToString());
+            public override void Write(string value) => Pending.Enqueue(value);
+            public override void WriteLine(string value) => Pending.Enqueue(value + NewLine);
         }
 
         private void CanRunWorkflow(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _wfApp == null;
@@ -166,6 +217,8 @@ namespace RehostedWorkflowDesigner.Views
         private void CmdWorkflowRun(object sender, ExecutedRoutedEventArgs e)
         {
             consoleOutput.Clear();
+            _hasWorkflowOutput = false;
+            _workflowOutput = new WorkflowOutputWriter();
             _executionLog = new CustomTrackingParticipant();
             NotifyPropertyChanged(nameof(ExecutionLog));
             try
@@ -177,6 +230,7 @@ namespace RehostedWorkflowDesigner.Views
                     _wfApp = new WorkflowApplication(workflow);
                 }
                 _wfApp.Extensions.Add(_executionLog);
+                _wfApp.Extensions.Add(_workflowOutput);
                 _wfApp.Completed = args => Dispatcher.BeginInvoke(new Action(() =>
                 {
                     var error = args.TerminationException;
@@ -228,10 +282,31 @@ namespace RehostedWorkflowDesigner.Views
         /// </summary>
         private void CmdWorkflowSave(object sender, ExecutedRoutedEventArgs e)
         {
+            SaveWorkflow(saveAs: false);
+        }
+
+        private void CmdWorkflowSaveAs(object sender, ExecutedRoutedEventArgs e)
+        {
+            SaveWorkflow(saveAs: true);
+        }
+
+        private void SaveWorkflow(bool saveAs)
+        {
             string path = _currentWorkflowFile;
-            if (string.IsNullOrEmpty(path))
+            bool hasExistingPath = !string.IsNullOrEmpty(path);
+            if (saveAs || !hasExistingPath)
             {
-                var dialog = new SaveFileDialog { Title = "保存工作流", Filter = "工作流 (*.xaml)|*.xaml", DefaultExt = ".xaml" };
+                var dialog = new SaveFileDialog
+                {
+                    Title = saveAs ? "另存为工作流" : "保存工作流",
+                    Filter = "工作流 (*.xaml)|*.xaml",
+                    DefaultExt = ".xaml"
+                };
+                if (hasExistingPath)
+                {
+                    dialog.FileName = Path.GetFileName(path);
+                    dialog.InitialDirectory = Path.GetDirectoryName(path) ?? string.Empty;
+                }
                 if (dialog.ShowDialog(this) != true)
                     return;
                 path = dialog.FileName;
