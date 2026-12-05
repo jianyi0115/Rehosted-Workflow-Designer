@@ -3,6 +3,7 @@ using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Editing;
 using Microsoft.CodeAnalysis;
 using System;
+using System.Linq;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -15,7 +16,7 @@ namespace RehostedWorkflowDesigner.Helpers
         private static ImageSource FieldIcon;
         private static ImageSource EventIcon;
 
-        private IconType iconType;
+        private IconType? iconType;
 
         static QueryCompletionData()
         {
@@ -33,6 +34,7 @@ namespace RehostedWorkflowDesigner.Helpers
         public QueryCompletionData(string name, ISymbol[] symbols)
         {
             this.Text = name;
+            Description = string.Join(Environment.NewLine, symbols.Select(symbol => symbol.ToDisplayString()).Distinct().Take(8));
             switch (symbols[0].Kind)
             {
                 case SymbolKind.Event: iconType = IconType.Event; break;
@@ -51,7 +53,8 @@ namespace RehostedWorkflowDesigner.Helpers
                     case IconType.Event: return EventIcon;
                     case IconType.Field: return FieldIcon;
                     case IconType.Property: return PropertyIcon;
-                    default: return MethodIcon;
+                    case IconType.Method: return MethodIcon;
+                    default: return null;
                 }
             }
         }
@@ -65,10 +68,7 @@ namespace RehostedWorkflowDesigner.Helpers
             get { return this.Text; }
         }
 
-        public object Description
-        {
-            get { return "Description for " + this.Text; }
-        }
+        public object Description { get; }
 
         public void Complete(TextArea textArea, ISegment completionSegment,
             EventArgs insertionRequestEventArgs)

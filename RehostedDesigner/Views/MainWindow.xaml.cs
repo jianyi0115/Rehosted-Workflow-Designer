@@ -229,7 +229,7 @@ namespace RehostedWorkflowDesigner.Views
         {
             //get workflow source from designer
             CustomWfDesigner.Instance.Flush();
-            MemoryStream workflowStream = new MemoryStream(ASCIIEncoding.Default.GetBytes(CustomWfDesigner.Instance.Text));
+            MemoryStream workflowStream = new MemoryStream(Encoding.UTF8.GetBytes(CustomWfDesigner.Instance.Text));
 
             ActivityXamlServicesSettings settings = new ActivityXamlServicesSettings()
             {
@@ -298,31 +298,8 @@ namespace RehostedWorkflowDesigner.Views
         /// </summary>
         private void CmdWorkflowNew(object sender, ExecutedRoutedEventArgs e)
         {
-            _currentWorkflowFile = String.Empty;
             CustomWfDesigner.NewInstance();
-            WfDesignerBorder.Child = CustomWfDesigner.Instance.View;
-            WfPropertyBorder.Child = CustomWfDesigner.Instance.PropertyInspectorView;
-        }
-
-        /// <summary>
-        /// Creates a new Workflow Designer instance and loads the Default Workflow 
-        /// </summary>
-        private void CmdWorkflowNewVB(object sender, ExecutedRoutedEventArgs e)
-        {
             _currentWorkflowFile = String.Empty;
-            CustomWfDesigner.NewInstanceVB();
-            WfDesignerBorder.Child = CustomWfDesigner.Instance.View;
-            WfPropertyBorder.Child = CustomWfDesigner.Instance.PropertyInspectorView;
-        }
-
-
-        /// <summary>
-        /// Creates a new Workflow Designer instance and loads the Default Workflow with C# Expression Editor
-        /// </summary>
-        private void CmdWorkflowNewCSharp(object sender, ExecutedRoutedEventArgs e)
-        {
-            _currentWorkflowFile = String.Empty;
-            CustomWfDesigner.NewInstanceCSharp();
             WfDesignerBorder.Child = CustomWfDesigner.Instance.View;
             WfPropertyBorder.Child = CustomWfDesigner.Instance.PropertyInspectorView;
         }
@@ -339,13 +316,17 @@ namespace RehostedWorkflowDesigner.Views
 
             if (dialogOpen.ShowDialog() == true)
             {
-                using (var file = new StreamReader(dialogOpen.FileName, true))
+                try
                 {
                     CustomWfDesigner.NewInstance(dialogOpen.FileName);
                     WfDesignerBorder.Child = CustomWfDesigner.Instance.View;
                     WfPropertyBorder.Child = CustomWfDesigner.Instance.PropertyInspectorView;
 
                     _currentWorkflowFile = dialogOpen.FileName;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, ex.Message, "Unable to open workflow", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
         }

@@ -9,6 +9,7 @@ The solution contains:
 * ToolboxControl - Loading Workflow Activities from Assemblies
 * Workflow Execution - retrieve real-time Execution Log (TrackData) and Execution Output(s)
 * Workflow Management - New / Open / Save / Run / Stop
+* C# workflow expressions only. Start typing a name to see matching suggestions, use `Ctrl+Space` to request completion, or type `.` for member completion. Use `Enter` or `Tab` to accept a suggestion and `Esc` to dismiss it.
 
 ## Activity Library - Custom Activities ##
 * ShowMessageBox - displays in a MessageBox the Value of the InputData argument
@@ -16,6 +17,8 @@ The solution contains:
 * GetRSVPmembers - retrieves the Member Names and Count for a specified Meetup.Com Event
 
 ## Demo Workflows ##
+The demos below use legacy VB expressions and are retained as references. The designer opens only workflows marked with `ExpressionActivityEditor="C#"`.
+
 ### AzureVmPowerOperations.xaml ###
 * InArguments - VM & Service names
 * OutArguments - ActionPerformed

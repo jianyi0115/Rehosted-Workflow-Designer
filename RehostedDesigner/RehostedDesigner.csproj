@@ -260,6 +260,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="CSharpExpressionEditor\CSharpExpressionHelper.cs" />
+    <Compile Include="CSharpExpressionEditor\CSharpCompletionContext.cs" />
     <Compile Include="CSharpExpressionEditor\ExpressionHelper.cs" />
     <Compile Include="CSharpExpressionEditor\ExpressionSelection.cs" />
     <Compile Include="CSharpExpressionEditor\ExpressionValidationContext.cs" />
@@ -275,8 +276,6 @@
     <Compile Include="Helpers\CustomCommands.cs" />
     <Compile Include="Helpers\CustomTrackingParticipant.cs" />
     <Compile Include="Helpers\CustomWfDesigner.cs" />
-    <Compile Include="VbExpressionEditor\VbExpressionEditorInstance.cs" />
-    <Compile Include="VbExpressionEditor\VbExpressionEditorService.cs" />
     <Compile Include="Views\MainWindow.xaml.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
       <SubType>Code</SubType>

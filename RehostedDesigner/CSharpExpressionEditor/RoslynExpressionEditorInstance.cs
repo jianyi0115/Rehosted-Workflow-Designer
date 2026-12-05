@@ -1,15 +1,13 @@
 ﻿using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.CodeCompletion;
 using ICSharpCode.AvalonEdit.Highlighting;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using RehostedWorkflowDesigner.Helpers;
 using System;
-using System.Activities.Presentation.Model;
 using System.Activities.Presentation.View;
-using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -19,128 +17,144 @@ namespace RehostedWorkflowDesigner.CSharpExpressionEditor
     public class RoslynExpressionEditorInstance : TextEditor, IExpressionEditorInstance
     {
         private CompletionWindow completionWindow;
-        private string variableDeclarations;
+        private readonly CSharpCompletionContext context;
+        private CancellationTokenSource completionRequest;
+        private bool closed;
 
-        public RoslynExpressionEditorInstance()
+        internal RoslynExpressionEditorInstance(Size initialSize, string text, CSharpCompletionContext context)
         {
-            this.TextArea.TextEntering += TextArea_TextEntering;
+            this.context = context;
+            this.Text = text ?? string.Empty;
+            if (!initialSize.IsEmpty)
+            {
+                this.Width = initialSize.Width;
+                this.Height = initialSize.Height;
+            }
             this.TextArea.TextEntered += TextArea_TextEntered;
-            this.TextArea.LostKeyboardFocus += TextArea_LostFocus; // Need to detach events.
+            this.TextArea.PreviewKeyDown += TextArea_PreviewKeyDown;
+            this.TextArea.GotKeyboardFocus += TextArea_GotFocus;
+            this.TextArea.LostKeyboardFocus += TextArea_LostFocus;
 
             this.SyntaxHighlighting = HighlightingManager.Instance.GetDefinition("C#");
             this.FontFamily = new System.Windows.Media.FontFamily("Consolas");
             this.FontSize = 12;
         }
 
-        public RoslynExpressionEditorInstance(Size initialSize) : this()
+        private void TextArea_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            this.Width = initialSize.Width;
-            this.Height = initialSize.Height;
+            if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.Control)
+                e.Handled = GlobalIntellisense();
+            else if (e.Key == Key.Escape && completionRequest != null)
+            {
+                CancelCompletion();
+                e.Handled = true;
+            }
         }
 
-        public void UpdateInstance(List<ModelItem> variables, string text)
-        {
-            this.Text = text;
-            if (variables != null)
-                try
-                {
-                    if (variables.Count > 0)
-                    {
-                        this.variableDeclarations = string.Join("", variables.Select(v =>
-                        {
-                            var c = v.GetCurrentValue() as System.Activities.Variable;
-                            if (c != null)
-                                return c.Type.FullName + " " + c.Name + ";\n";
-                            var d = v.GetCurrentValue() as System.Activities.DelegateArgument;
-                            if (d != null)
-                                return d.Type.FullName + " " + d.Name + ";\n";
-                            return null;
-                        }).ToArray());
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine(ex.ToString());
-                }
-        }
-
-        private void TextArea_TextEntered(object sender, System.Windows.Input.TextCompositionEventArgs e)
+        private void TextArea_TextEntered(object sender, TextCompositionEventArgs e)
         {
             if (e.Text == ".")
+                ShowCompletionAsync(true);
+            else if (completionWindow == null && e.Text.Length > 0 && e.Text.All(SyntaxFacts.IsIdentifierPartCharacter))
+                ShowCompletionAsync(false, matchPrefix: true);
+        }
+
+        private async void ShowCompletionAsync(bool memberOnly, bool matchPrefix = false)
+        {
+            if (closed || SelectionLength != 0)
+                return;
+            string text = Text;
+            int caret = CaretOffset;
+            int start = caret;
+            int end = caret;
+            while (start > 0 && SyntaxFacts.IsIdentifierPartCharacter(text[start - 1]))
+                start--;
+            if (start > 0 && text[start - 1] == '@')
+                start--;
+            while (end < text.Length && SyntaxFacts.IsIdentifierPartCharacter(text[end]))
+                end++;
+            string typedPrefix = text.Substring(start, caret - start);
+            int identifierStart = start < caret && text[start] == '@' ? start + 1 : start;
+            if (matchPrefix && (identifierStart == caret || !SyntaxFacts.IsIdentifierStartCharacter(text[identifierStart])))
+                return;
+
+            CancelCompletion();
+            var request = new CancellationTokenSource();
+            completionRequest = request;
+            var cancellation = request.Token;
+            var dispatcher = Dispatcher;
+            var version = Document.Version;
+
+            try
+            {
+                var symbols = await Task.Run(() =>
+                {
+                    var candidates = context.FindSymbols(text, start, end, memberOnly, cancellation);
+                    return matchPrefix ? candidates.Where(symbol => CSharpCompletionContext.Escape(symbol.Name)
+                        .StartsWith(typedPrefix, StringComparison.OrdinalIgnoreCase)).ToArray() : candidates;
+                }, cancellation).ConfigureAwait(false);
+                await dispatcher.InvokeAsync(() =>
+                {
+                    if (symbols.Length == 0 || cancellation.IsCancellationRequested || !IsKeyboardFocusWithin
+                        || !ReferenceEquals(Document.Version, version) || CaretOffset != caret || SelectionLength != 0)
+                        return;
+
+                    var window = new CompletionWindow(TextArea) { StartOffset = start, EndOffset = end };
+                    foreach (var group in symbols.GroupBy(symbol => symbol.Name))
+                        window.CompletionList.CompletionData.Add(new QueryCompletionData(CSharpCompletionContext.Escape(group.Key), group.ToArray()));
+                    window.Closed += (sender, args) => completionWindow = null;
+                    completionWindow = window;
+                    window.Show();
+                    window.CompletionList.SelectItem(typedPrefix);
+                }, System.Windows.Threading.DispatcherPriority.Normal, cancellation).Task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine(ex);
+            }
+            finally
             {
                 try
                 {
-                    string startString = RoslynExpressionEditorService.Instance.UsingNamespaces
-                        + "using System; using System.Collections.Generic; using System.Text; namespace SomeNamespace { public class NotAProgram { private void SomeMethod() { "
-                        + variableDeclarations + "var blah = ";
-                    string endString = " ; } } }";
-                    string codeString = startString + this.Text.Substring(0, this.CaretOffset) + endString;
-
-                    var tree = CSharpSyntaxTree.ParseText(codeString);
-
-                    var root = (CompilationUnitSyntax)tree.GetRoot();
-
-                    var compilation = CSharpCompilation.Create("CustomIntellisense")
-                                               .AddReferences(MetadataReference.CreateFromFile(typeof(object).Assembly.Location))
-                                               .AddSyntaxTrees(tree);
-
-                    var model = compilation.GetSemanticModel(tree);
-
-                    var exprString = root.FindToken(codeString.LastIndexOf('.') - 1).Parent;
-
-                    var literalInfo = model.GetTypeInfo(exprString);
-
-                    var stringTypeSymbol = (INamedTypeSymbol)literalInfo.Type;
-                    IList<ISymbol> symbols = new List<ISymbol>() { };
-                    foreach (var s in (from method in stringTypeSymbol.GetMembers() where method.DeclaredAccessibility == Accessibility.Public select method).Distinct())
-                        symbols.Add(s);
-
-                    if (symbols != null && symbols.Count > 0)
+                    await dispatcher.InvokeAsync(() =>
                     {
-                        completionWindow = new CompletionWindow(this.TextArea);
-                        IList<ICompletionData> data = completionWindow.CompletionList.CompletionData;
-                        data.Clear();
-                        var distinctSymbols = from s in symbols group s by s.Name into g select new { Name = g.Key, Symbols = g };
-                        foreach (var g in distinctSymbols.OrderBy(s => s.Name))
-                        {
-                            data.Add(new QueryCompletionData(g.Name, g.Symbols.ToArray()));
-                        }
-
-                        completionWindow.Show();
-                        completionWindow.Closed += delegate
-                        {
-                            completionWindow = null;
-                        };
-                    }
+                        if (completionRequest == request)
+                            completionRequest = null;
+                    }).Task.ConfigureAwait(false);
                 }
-                catch (Exception ex)
+                catch (OperationCanceledException) when (dispatcher.HasShutdownStarted)
                 {
-                    Console.WriteLine(ex.ToString());
+                }
+                finally
+                {
+                    request.Dispose();
                 }
             }
         }
 
-        private void TextArea_TextEntering(object sender, System.Windows.Input.TextCompositionEventArgs e)
+        internal void CancelCompletion()
         {
-            if (e.Text.Length > 0 && completionWindow != null)
-            {
-                if (!char.IsLetterOrDigit(e.Text[0]))
-                {
-                    // Whenever a non-letter is typed while the completion window is open,
-                    // insert the currently selected element.
-                    completionWindow.CompletionList.RequestInsertion(e);
-                }
-            }
-            // Do not set e.Handled=true.
-            // We still want to insert the character that was typed.
+            completionRequest?.Cancel();
+            completionWindow?.Close();
+        }
+
+        private void TextArea_GotFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            GotAggregateFocus?.Invoke(this, EventArgs.Empty);
         }
 
         private void TextArea_LostFocus(object sender, RoutedEventArgs e)
         {
-            if (this.LostAggregateFocus != null)
+            Dispatcher.BeginInvoke(new Action(() =>
             {
-                this.LostAggregateFocus(sender, e);
-            }
+                if (closed || HasAggregateFocus)
+                    return;
+                CancelCompletion();
+                LostAggregateFocus?.Invoke(this, EventArgs.Empty);
+            }));
         }
 
         #region IExpressionEditorInstance implicit
@@ -153,7 +167,7 @@ namespace RehostedWorkflowDesigner.CSharpExpressionEditor
         {
             get
             {
-                return true;
+                return IsKeyboardFocusWithin || (completionWindow?.IsKeyboardFocusWithin ?? false);
             }
         }
 
@@ -220,17 +234,25 @@ namespace RehostedWorkflowDesigner.CSharpExpressionEditor
 
         public void ClearSelection()
         {
-
+            Select(CaretOffset, 0);
         }
 
         public void Close()
         {
-
+            if (closed)
+                return;
+            closed = true;
+            CancelCompletion();
+            TextArea.TextEntered -= TextArea_TextEntered;
+            TextArea.PreviewKeyDown -= TextArea_PreviewKeyDown;
+            TextArea.GotKeyboardFocus -= TextArea_GotFocus;
+            TextArea.LostKeyboardFocus -= TextArea_LostFocus;
+            Closing?.Invoke(this, EventArgs.Empty);
         }
 
         public bool CompleteWord()
         {
-            return true;
+            return GlobalIntellisense();
         }
 
         public string GetCommittedText()
@@ -240,6 +262,9 @@ namespace RehostedWorkflowDesigner.CSharpExpressionEditor
 
         public bool GlobalIntellisense()
         {
+            if (closed)
+                return false;
+            ShowCompletionAsync(false);
             return true;
         }
         public bool DecreaseFilterLevel()

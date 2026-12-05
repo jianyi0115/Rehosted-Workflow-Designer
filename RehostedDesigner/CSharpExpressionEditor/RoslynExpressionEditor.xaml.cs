@@ -3,10 +3,12 @@ using System.Activities;
 using System.Activities.Presentation.Expressions;
 using System.Activities.Presentation.Hosting;
 using System.Activities.Presentation.Model;
+using System.Activities.Presentation.Services;
 using System.Activities.Presentation.View;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -467,11 +469,6 @@ namespace RehostedWorkflowDesigner.CSharpExpressionEditor
 
                     ImportedNamespaceContextItem importedNamespaces = Context.Items.GetValue<ImportedNamespaceContextItem>();
                     importedNamespaces.EnsureInitialized(Context);
-                    //if the expression text is empty and the expression type is set, then we initialize the text to prompt text
-                    if (String.Equals(Text, string.Empty, StringComparison.OrdinalIgnoreCase) && ExpressionType != null)
-                    {
-                        Text = TypeToPromptTextConverter.GetPromptText(ExpressionType);
-                    }
 
                     //this is a hack
                     BlockWidth = Math.Max(ActualWidth - 8, 0);  //8 is the margin
@@ -481,13 +478,20 @@ namespace RehostedWorkflowDesigner.CSharpExpressionEditor
                     }
                     try
                     {
-                        if (ExpressionType != null)
+                        var size = new Size(BlockWidth, BlockHeight);
+                        var service = ExpressionEditorService1;
+                        if (service is RoslynExpressionEditorService roslyn)
                         {
-                            ExpressionEditorInstance = ExpressionEditorService1.CreateExpressionEditor(assemblies, importedNamespaces, declaredVariables, Text, ExpressionType, new Size(BlockWidth, BlockHeight));
+                            var root = Context.Services.GetService<ModelService>()?.Root;
+                            var arguments = root?.Properties["Properties"]?.Collection?
+                                .Select(item => item.GetCurrentValue()).OfType<DynamicActivityProperty>()
+                                ?? Enumerable.Empty<DynamicActivityProperty>();
+                            roslyn.UpdateContext(assemblies, importedNamespaces);
+                            ExpressionEditorInstance = roslyn.CreateEditor(declaredVariables, arguments, Text, ExpressionType, size);
                         }
                         else
                         {
-                            ExpressionEditorInstance = ExpressionEditorService1.CreateExpressionEditor(assemblies, importedNamespaces, declaredVariables, Text, new Size(BlockWidth, BlockHeight));
+                            ExpressionEditorInstance = service.CreateExpressionEditor(assemblies, importedNamespaces, declaredVariables, Text, ExpressionType, size);
                         }
                     }
                     catch (Exception ex)
@@ -526,7 +530,7 @@ namespace RehostedWorkflowDesigner.CSharpExpressionEditor
                         }
                         catch (KeyNotFoundException ex)
                         {
-                            new ApplicationException("Unable to find editor with the following editor name: " + EditorName);
+                            System.Diagnostics.Trace.WriteLine(ex);
                         }
                     }
                 }
@@ -540,12 +544,13 @@ namespace RehostedWorkflowDesigner.CSharpExpressionEditor
             // Destroy both as you can only ever spawn one editor per session
             if (ExpressionEditorInstance != null)
             {
+                var editor = ExpressionEditorInstance;
                 //if we are unloaded during editing, this means we got here by someone clicking breadcrumb, we should try to commit
                 if (EditingState == EditingState.Editing)
                 {
                     Commit(false);
                 }
-                ExpressionEditorInstance.Close();
+                editor.Close();
             }
             else
             {
@@ -636,6 +641,7 @@ namespace RehostedWorkflowDesigner.CSharpExpressionEditor
         }
         void OnEditorClosing(object sender, EventArgs e)
         {
+            KillValidator();
             if (ExpressionEditorInstance != null)
             {
                 //these events are expected to be unregistered during lost focus event, but
@@ -646,7 +652,7 @@ namespace RehostedWorkflowDesigner.CSharpExpressionEditor
                 ExpressionEditorInstance.Closing -= new EventHandler(OnEditorClosing);
                 ExpressionEditorInstance = null;
             }
-            Border boarder = HostControl.Parent as Border;
+            Border boarder = HostControl?.Parent as Border;
             if (boarder != null)
             {
                 boarder.Child = null;
