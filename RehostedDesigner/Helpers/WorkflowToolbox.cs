@@ -8,6 +8,10 @@ using System.Configuration;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
 using System.Xml.Linq;
 
 namespace RehostedWorkflowDesigner.Helpers
@@ -70,7 +74,40 @@ namespace RehostedWorkflowDesigner.Helpers
                 if (category.Tools.Count > 0)
                     toolbox.Categories.Add(category);
             }
+            toolbox.Loaded += SetInitialExpansion;
             return toolbox;
+        }
+
+        private static void SetInitialExpansion(object sender, RoutedEventArgs e)
+        {
+            var toolbox = (ToolboxControl)sender;
+            toolbox.Loaded -= SetInitialExpansion;
+            toolbox.Dispatcher.InvokeAsync(() =>
+            {
+                var tree = FindCategoryTree(toolbox);
+                if (tree == null)
+                    return;
+
+                foreach (var category in toolbox.Categories)
+                {
+                    if (tree.ItemContainerGenerator.ContainerFromItem(category) is TreeViewItem item)
+                        item.IsExpanded = string.Equals(category.CategoryName, "Common", StringComparison.OrdinalIgnoreCase);
+                }
+            }, DispatcherPriority.Loaded);
+        }
+
+        private static TreeView FindCategoryTree(DependencyObject parent)
+        {
+            if (parent is TreeView tree && tree.Items.Count > 0 && tree.Items[0] is ToolboxCategory)
+                return tree;
+
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var childTree = FindCategoryTree(VisualTreeHelper.GetChild(parent, i));
+                if (childTree != null)
+                    return childTree;
+            }
+            return null;
         }
 
         private static bool IsToolboxItem(Type type)
