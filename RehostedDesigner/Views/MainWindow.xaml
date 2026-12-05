@@ -1,70 +1,170 @@
-﻿<Window x:Class="RehostedWorkflowDesigner.Views.MainWindow"
+<Window x:Class="RehostedWorkflowDesigner.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"    
-        xmlns:mw="clr-namespace:RehostedWorkflowDesigner.Helpers" Title="Rehosted WF Designer Showcase">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mw="clr-namespace:RehostedWorkflowDesigner.Helpers"
+        Title="工作流设计器" Width="1360" Height="860" MinWidth="760" MinHeight="520"
+        UseLayoutRounding="True" Background="#F1F5F9">
+    <Window.Resources>
+        <DrawingImage x:Key="ToolboxPaneIcon">
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="Transparent" Geometry="M0,0 H24 V24 H0 Z" />
+                    <GeometryDrawing Brush="#DBEAFE" Geometry="M3,5 H9 V19 H3 Z" />
+                    <GeometryDrawing Geometry="M3,5 H21 V19 H3 Z M9,5 V19 M5,9 H7 M5,12 H7 M5,15 H7">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#294663" Thickness="1.5" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
+        <DrawingImage x:Key="PropertiesPaneIcon">
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="Transparent" Geometry="M0,0 H24 V24 H0 Z" />
+                    <GeometryDrawing Brush="#DBEAFE" Geometry="M14,5 H21 V19 H14 Z" />
+                    <GeometryDrawing Geometry="M3,5 H21 V19 H3 Z M14,5 V19 M16,9 H19 M16,12 H19 M16,15 H19">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#294663" Thickness="1.5" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
+        <Style x:Key="PaneRibbonButton" TargetType="RibbonToggleButton">
+            <Setter Property="CheckedBackground" Value="#DBEAFE" />
+            <Setter Property="CheckedBorderBrush" Value="#93B6DF" />
+            <Setter Property="MouseOverBackground" Value="#EDF5FF" />
+            <Setter Property="MouseOverBorderBrush" Value="#B3CAE5" />
+        </Style>
+        <Style x:Key="PanelTitle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#24364A" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="ConsoleText" TargetType="TextBox">
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        </Style>
+        <Style x:Key="PaneSplitter" TargetType="Thumb">
+            <Setter Property="Width" Value="5" />
+            <Setter Property="Cursor" Value="SizeWE" />
+            <Setter Property="Background" Value="#DFE7F0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="{TemplateBinding Background}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Window.CommandBindings>
-        <CommandBinding Command="ApplicationCommands.New" Executed="CmdWorkflowNew"/>
-        <CommandBinding Command="ApplicationCommands.Open" Executed="CmdWorkflowOpen"/>
-        <CommandBinding Command="ApplicationCommands.Save" Executed="CmdWorkflowSave"/>
-        <CommandBinding Command="mw:CustomCommands.CmdWfRun" Executed="CmdWorkflowRun" />
-        <CommandBinding Command="mw:CustomCommands.CmdWfStop" Executed="CmdWorkflowStop" />
-    </Window.CommandBindings>  
-    
-    <Grid x:Name="wfGrid">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition />
-            <ColumnDefinition Width="3*" />
-            <ColumnDefinition />
-        </Grid.ColumnDefinitions>
+        <CommandBinding Command="ApplicationCommands.New" Executed="CmdWorkflowNew" />
+        <CommandBinding Command="ApplicationCommands.Open" Executed="CmdWorkflowOpen" />
+        <CommandBinding Command="ApplicationCommands.Save" Executed="CmdWorkflowSave" />
+        <CommandBinding Command="mw:CustomCommands.CmdWfRun" Executed="CmdWorkflowRun" CanExecute="CanRunWorkflow" />
+        <CommandBinding Command="mw:CustomCommands.CmdWfStop" Executed="CmdWorkflowStop" CanExecute="CanStopWorkflow" />
+    </Window.CommandBindings>
+
+    <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="133" />
-            <RowDefinition Height="4*" />
-            <RowDefinition />
-            <RowDefinition Height="21"/>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="26" />
         </Grid.RowDefinitions>
-        
-        <Ribbon x:Name="Ribbon" Grid.ColumnSpan="3">
-            <Ribbon.HelpPaneContent>
-                <RibbonButton/>
-            </Ribbon.HelpPaneContent>
+
+        <Ribbon x:Name="WorkflowRibbon" Loaded="HideRibbonTitleStrip">
             <Ribbon.QuickAccessToolBar>
-                <RibbonQuickAccessToolBar >
-                    <RibbonButton x:Name="QATButton1" SmallImageSource="/Rehosted WF Designer;component/Resources/Menu/save.png"/>
-                </RibbonQuickAccessToolBar>
+                <RibbonQuickAccessToolBar Visibility="Collapsed" />
             </Ribbon.QuickAccessToolBar>
             <Ribbon.ApplicationMenu>
-                <RibbonApplicationMenu>
-                    <RibbonApplicationMenuItem Header="Exit" x:Name="MenuItem1" ImageSource="/Rehosted WF Designer;component/Resources/Menu/exit.png" Command="ApplicationCommands.Close"/>
+                <RibbonApplicationMenu ToolTipTitle="文件">
+                    <RibbonApplicationMenuItem Header="新建" Command="ApplicationCommands.New" />
+                    <RibbonApplicationMenuItem Header="打开" Command="ApplicationCommands.Open" />
+                    <RibbonApplicationMenuItem Header="保存" Command="ApplicationCommands.Save" />
                 </RibbonApplicationMenu>
             </Ribbon.ApplicationMenu>
-            <RibbonTab x:Name="WorkflowTab" Header="Workflow">
-                <RibbonGroup x:Name="GroupWorkflowFile" Header="File">
-                    <RibbonButton x:Name="ButtonWorkflowNew" Command="ApplicationCommands.New" Label="New" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/new.png" />
-                    <RibbonButton x:Name="ButtonWorkflowOpen" Command="ApplicationCommands.Open" Label="Open" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/open.png" />
-                    <RibbonButton x:Name="ButtonWorkflowSave" Command="ApplicationCommands.Save" Label="Save"  LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/save.png" />
+            <RibbonTab Header="工作流">
+                <RibbonGroup Header="文件">
+                    <RibbonButton Command="ApplicationCommands.New" Label="新建" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/new.png" />
+                    <RibbonButton Command="ApplicationCommands.Open" Label="打开" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/open.png" />
+                    <RibbonButton Command="ApplicationCommands.Save" Label="保存" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/save.png" />
                 </RibbonGroup>
-                <RibbonGroup x:Name="GroupWorkflowRuntime" Header="Runtime">
-                    <RibbonButton x:Name="ButtonWorkflowRun" Command="mw:CustomCommands.CmdWfRun" Label="Run" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/run.png" />
-                    <RibbonButton x:Name="ButtonWorkflowStop" Command="mw:CustomCommands.CmdWfStop" Label="Stop" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/stop.png" />
+                <RibbonGroup Header="运行">
+                    <RibbonButton x:Name="RunButton" Command="mw:CustomCommands.CmdWfRun" Label="运行" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/run.png" />
+                    <RibbonButton x:Name="StopButton" Command="mw:CustomCommands.CmdWfStop" Label="停止" LargeImageSource="/Rehosted WF Designer;component/Resources/Menu/stop.png" />
+                </RibbonGroup>
+                <RibbonGroup Header="视图">
+                    <RibbonToggleButton x:Name="ToolboxToggle" Style="{StaticResource PaneRibbonButton}"
+                                        Label="工具箱" IsChecked="True" ToolTip="显示或隐藏活动工具箱"
+                                        LargeImageSource="{StaticResource ToolboxPaneIcon}" SmallImageSource="{StaticResource ToolboxPaneIcon}" />
+                    <RibbonToggleButton x:Name="PropertiesToggle" Style="{StaticResource PaneRibbonButton}"
+                                        Label="属性" IsChecked="True" ToolTip="显示或隐藏属性面板"
+                                        LargeImageSource="{StaticResource PropertiesPaneIcon}" SmallImageSource="{StaticResource PropertiesPaneIcon}" />
                 </RibbonGroup>
             </RibbonTab>
         </Ribbon>
 
-        
-        <GridSplitter Grid.Column="1" Grid.Row="1" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Stretch" ResizeDirection="Columns" Margin="0" Padding="0" Background = "Gray" Width = "2" />
-        <GridSplitter Grid.Column="1" Grid.Row="1" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Stretch" ResizeDirection="Columns" Margin="0" Padding="0" Background = "Gray" Width = "2" />
-        
-        <StatusBar HorizontalAlignment="Stretch" VerticalAlignment="Center" Grid.Row="3" Height="21" Grid.ColumnSpan="3" Background="Gray">
-            <StatusBarItem x:Name="LabelStatusBar" Foreground="White" FontSize="12">
-            </StatusBarItem>
-        </StatusBar>
-        <TextBox Text="{Binding ExecutionLog, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=Window}}" x:Name="consoleExecutionLog" ScrollViewer.VerticalScrollBarVisibility="Auto" Grid.Column="1" Grid.Row="2" IsReadOnly="True" Margin="3,40,0,0" HorizontalAlignment="Left" Width="329" TextChanged="consoleExecutionLog_TextChanged"  />
-        <TextBox x:Name="consoleOutput" ScrollViewer.VerticalScrollBarVisibility="Auto" Grid.Column="1" Grid.Row="2" IsReadOnly="True" Margin="348,40,3,0" />
-        <Label Grid.Column="1" HorizontalAlignment="Left" Grid.Row="2" VerticalAlignment="Top" Height="34" Content="Execution Log" Margin="3,15,0,0" FontWeight="Bold" />
-        <Label Grid.Column="1" Grid.Row="2" VerticalAlignment="Top" Height="34" Content="Output" Margin="348,15,0,0" FontWeight="Bold" />
+        <Grid Grid.Row="1" x:Name="Workspace" SizeChanged="WorkspaceSizeChanged">
+            <Grid.Resources>
+                <BooleanToVisibilityConverter x:Key="BooleanVisibility" />
+            </Grid.Resources>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="260" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
-        <Border Grid.Column="0" Grid.Row="1" Grid.RowSpan="2" Name="WfToolboxBorder"/>
-        <Border Grid.Column="1" Grid.Row="1" Name="WfDesignerBorder" Padding="3"/>
-        <Border Grid.Column="2" Grid.Row="1" Grid.RowSpan="2" Name="WfPropertyBorder"/>
+            <DockPanel x:Name="ToolboxPane" Width="222" MinWidth="150" MaxWidth="340" Background="White"
+                       Visibility="{Binding IsChecked, ElementName=ToolboxToggle, Converter={StaticResource BooleanVisibility}}">
+                <Border DockPanel.Dock="Top" Height="34" Background="#E8EFF7" Padding="10,0">
+                    <TextBlock Style="{StaticResource PanelTitle}" Text="活动工具箱" />
+                </Border>
+                <Border x:Name="WfToolboxBorder" />
+            </DockPanel>
+            <Thumb Grid.Column="1" Style="{StaticResource PaneSplitter}" DragDelta="ResizeToolbox"
+                   Visibility="{Binding IsChecked, ElementName=ToolboxToggle, Converter={StaticResource BooleanVisibility}}" />
+
+            <Border Grid.Column="2" x:Name="WfDesignerBorder" Background="White" Padding="2" />
+
+            <Thumb Grid.Column="3" Style="{StaticResource PaneSplitter}" DragDelta="ResizeProperties"
+                   Visibility="{Binding IsChecked, ElementName=PropertiesToggle, Converter={StaticResource BooleanVisibility}}" />
+            <DockPanel Grid.Column="4" x:Name="PropertiesPane" Width="262" MinWidth="168" MaxWidth="380" Background="White"
+                       Visibility="{Binding IsChecked, ElementName=PropertiesToggle, Converter={StaticResource BooleanVisibility}}">
+                <Border DockPanel.Dock="Top" Height="34" Background="#E8EFF7" Padding="10,0">
+                    <TextBlock x:Name="PropertiesTitle" Style="{StaticResource PanelTitle}" Text="工作流属性" TextTrimming="CharacterEllipsis" />
+                </Border>
+                <Border x:Name="WfPropertyBorder" />
+            </DockPanel>
+        </Grid>
+
+        <Expander Grid.Row="2" x:Name="RuntimePanel" Header="运行日志和输出" IsExpanded="False"
+                  Background="#F1F5F9" BorderBrush="#D5DFEB" BorderThickness="0,1,0,0" Padding="8,3">
+            <TabControl x:Name="RuntimeTabs" Height="158" Margin="8,0,8,6">
+                <TabItem x:Name="ExecutionLogTab" Header="运行日志">
+                    <TextBox x:Name="consoleExecutionLog" Style="{StaticResource ConsoleText}"
+                             Text="{Binding ExecutionLog, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
+                             TextChanged="consoleExecutionLog_TextChanged" />
+                </TabItem>
+                <TabItem x:Name="OutputTab" Header="输出">
+                    <TextBox x:Name="consoleOutput" Style="{StaticResource ConsoleText}" />
+                </TabItem>
+            </TabControl>
+        </Expander>
+
+        <Border Grid.Row="3" Background="#23374D" Padding="10,0">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="C# 表达式 · Ctrl+Space 智能提示" Foreground="#DAE6F4" VerticalAlignment="Center" />
+                <TextBlock x:Name="LabelStatusBar" Text="就绪" Foreground="White" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
     </Grid>
 </Window>

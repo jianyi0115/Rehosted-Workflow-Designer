@@ -61,7 +61,7 @@ namespace RehostedWorkflowDesigner.CSharpExpressionEditor
 
             ContentTemplate = (DataTemplate)FindResource("textblock");
             innerControl.ContentTemplate = ContentTemplate;
-            HintText = "Enter C# Expression";
+            HintText = "输入 C# 表达式";
         }
 
         public override bool Commit(bool isExplicitCommit)
