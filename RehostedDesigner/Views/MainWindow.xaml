@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:mw="clr-namespace:RehostedWorkflowDesigner.Helpers"
         Title="工作流设计器" Width="1360" Height="860" MinWidth="760" MinHeight="520"
-        UseLayoutRounding="True" Background="#F1F5F9">
+        UseLayoutRounding="True" Background="#F1F5F9"
+        Icon="/Rehosted WF Designer;component/Resources/icon_app.ico">
     <Window.Resources>
         <DrawingImage x:Key="ToolboxPaneIcon">
             <DrawingImage.Drawing>
